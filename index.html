@@ -22,7 +22,10 @@
       <nav class="nav-pills" aria-label="Role switcher" id="roleNav">
         <button type="button" class="pill-btn" data-role-tab="woman" aria-pressed="true">Woman SOS</button>
         <button type="button" class="pill-btn" data-role-tab="helper" aria-pressed="false">Helper</button>
+        <button type="button" class="pill-btn" data-role-tab="support" aria-pressed="false">DV Support (Free)</button>
+        <button type="button" class="pill-btn" data-role-tab="lessons" aria-pressed="false">Safety Lessons</button>
         <button type="button" class="pill-btn" data-role-tab="sim" aria-pressed="false">1-Screen Split Sim</button>
+        <button type="button" class="btn-exit hidden" id="lockAppNavBtn" title="Lock App with PIN">Lock</button>
         <button type="button" class="btn-exit" id="quickExitBtn" title="Quick Exit (Shift+Esc)">Quick Exit</button>
       </nav>
     </header>
@@ -202,7 +205,120 @@
           <div id="acceptedLocationDetails" class="banner alert-success"></div>
         </section>
       </section>
+
+      <!-- DV SUPPORT VIEW (100% Free, Zero Auto-Alerts, No Sign-In Required) -->
+      <section id="supportSection" class="hidden">
+        <section class="card">
+          <div class="row" style="justify-content: space-between;">
+            <h2 style="margin: 0;">Domestic Violence Support (100% Free)</h2>
+            <span class="status-tag">Zero Auto-Alerts</span>
+          </div>
+          <div class="banner alert-success" id="dvGuaranteeBanner"></div>
+          <div class="banner alert-warning" id="deviceWarningBanner"></div>
+        </section>
+
+        <section class="card">
+          <h2>Recognizing Types of Abuse</h2>
+          <div id="abuseTypesList" class="stack-list"></div>
+        </section>
+
+        <section class="card">
+          <div class="row" style="justify-content: space-between;">
+            <h2 style="margin: 0;">Ethiopian Legal Information</h2>
+            <span class="status-tag" id="legalReviewBadge"></span>
+          </div>
+          <div class="banner alert-warning" id="legalInfoBox" style="margin-top: 10px;"></div>
+        </section>
+
+        <section class="card">
+          <h2>Support Service Directory</h2>
+          <p class="muted">Each listing tracks hours, last-verified date, and expiry date.</p>
+          <div id="serviceDirectoryList" class="stack-list"></div>
+        </section>
+
+        <section class="card">
+          <h2>Private Manual Recording (Local Only)</h2>
+          <p class="muted" id="recordingDisclaimer"></p>
+          <div class="row" style="margin-bottom: 10px;">
+            <button type="button" class="btn btn-primary" id="startRecBtn">Start Manual Recording</button>
+            <button type="button" class="btn btn-danger hidden" id="stopRecBtn">Stop Recording</button>
+            <button type="button" class="btn btn-secondary" id="addPrivateNoteRecBtn">Save Private Timestamped Note</button>
+          </div>
+          <p class="muted" id="recordingStatusText">Idle. Recording never starts automatically and is never uploaded.</p>
+          <div id="recordingsList" class="stack-list"></div>
+        </section>
+
+        <section class="card">
+          <h2>Discretion &amp; Privacy Controls</h2>
+
+          <div class="banner" style="margin-bottom: 12px;">
+            <strong>App Lock (Device PIN)</strong>
+            <div class="row" style="margin-top: 8px;">
+              <input id="pinInput" type="password" inputmode="numeric" maxlength="12" placeholder="4-12 digit PIN" aria-label="App Lock PIN" style="min-height:42px;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);" />
+              <button type="button" class="btn btn-primary" id="savePinBtn">Set PIN</button>
+              <button type="button" class="btn btn-secondary hidden" id="lockNowBtn">Lock App Now</button>
+              <button type="button" class="btn btn-secondary hidden" id="removePinBtn">Remove PIN</button>
+            </div>
+            <p class="muted" id="pinStatusText" style="margin-bottom: 0;"></p>
+          </div>
+
+          <div class="banner" style="margin-bottom: 12px;">
+            <div class="row" style="justify-content: space-between;">
+              <div>
+                <strong>Neutral Notifications</strong>
+                <div class="muted" id="neutralNotifPreview"></div>
+              </div>
+              <button type="button" class="btn btn-secondary" id="toggleNeutralNotifBtn" aria-pressed="true">
+                Neutral Mode: ON
+              </button>
+            </div>
+          </div>
+
+          <div class="banner">
+            <div class="row" style="justify-content: space-between;">
+              <div>
+                <strong>Clear Local History</strong>
+                <div class="muted">Erases saved PIN, private notes, recordings, and local preferences from this device.</div>
+              </div>
+              <button type="button" class="btn btn-danger" id="clearHistoryBtn">Clear History</button>
+            </div>
+            <p class="muted" id="clearHistoryStatus" style="margin-bottom: 0;"></p>
+          </div>
+        </section>
+      </section>
+
+      <!-- SAFETY LESSONS VIEW (100% Free, Prepared Lessons Only, No Fighting Techniques) -->
+      <section id="lessonsSection" class="hidden">
+        <section class="card">
+          <div class="row" style="justify-content: space-between;">
+            <h2 style="margin: 0;" id="lessonsTitle">Safety Coach — Prepared Lessons</h2>
+            <span class="status-tag">No Fighting Techniques</span>
+          </div>
+          <div class="banner alert-warning" id="lessonsDisclaimer"></div>
+        </section>
+
+        <div id="lessonsList" class="stack-list"></div>
+      </section>
     </main>
+
+    <!-- App Lock PIN Screen -->
+    <section id="appLockView" class="container hidden">
+      <section class="card" style="max-width: 420px; margin: 40px auto;">
+        <h2>App Locked</h2>
+        <p class="muted">Enter your device PIN to continue.</p>
+        <form id="unlockForm">
+          <div class="field">
+            <label for="unlockPinInput">PIN</label>
+            <input id="unlockPinInput" type="password" inputmode="numeric" required />
+          </div>
+          <div class="row">
+            <button type="submit" class="btn btn-primary">Unlock</button>
+            <button type="button" class="btn btn-exit" id="lockScreenQuickExitBtn">Quick Exit</button>
+          </div>
+        </form>
+        <p class="muted" id="unlockError" role="alert"></p>
+      </section>
+    </section>
 
     <!-- Neutral Quick Exit Disguise Screen -->
     <section id="disguiseView" class="disguise-screen hidden">

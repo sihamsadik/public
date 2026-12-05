@@ -1,6 +1,20 @@
 import backend from "/backend.local.js";
 import { createSosFlowController } from "/sos-flow.js";
 import { createVoiceSosListener, getSpeechRecognitionSupport } from "/voice-sos.js";
+import {
+  ABUSE_TYPES,
+  DEVICE_MONITORING_WARNING,
+  DV_GUARANTEE_NOTICE,
+  ETHIOPIAN_LEGAL_INFO,
+  SAFETY_LESSONS,
+  SAFETY_LESSONS_GUARDRAILS,
+  SERVICE_DIRECTORY,
+  isDirectoryEntryExpired
+} from "/support-data.js";
+import {
+  PRIVATE_RECORDING_DISCLAIMER,
+  createDiscretionController
+} from "/discretion.js";
 
 const PRESETS = {
   woman: { email: "woman@alehulish.test", lat: 9.0312, lng: 38.7415 },
@@ -26,6 +40,7 @@ const topbar = document.getElementById("topbar");
 const quickExitBtn = document.getElementById("quickExitBtn");
 const returnFromExitBtn = document.getElementById("returnFromExitBtn");
 
+const authCard = document.getElementById("authCard");
 const authBadge = document.getElementById("authBadge");
 const loginForm = document.getElementById("loginForm");
 const emailInput = document.getElementById("emailInput");
@@ -36,6 +51,44 @@ const authError = document.getElementById("authError");
 
 const womanSection = document.getElementById("womanSection");
 const helperSection = document.getElementById("helperSection");
+const supportSection = document.getElementById("supportSection");
+const lessonsSection = document.getElementById("lessonsSection");
+
+// DV Support, Discretion & Lessons DOM
+const lockAppNavBtn = document.getElementById("lockAppNavBtn");
+const appLockView = document.getElementById("appLockView");
+const unlockForm = document.getElementById("unlockForm");
+const unlockPinInput = document.getElementById("unlockPinInput");
+const unlockError = document.getElementById("unlockError");
+const lockScreenQuickExitBtn = document.getElementById("lockScreenQuickExitBtn");
+
+const dvGuaranteeBanner = document.getElementById("dvGuaranteeBanner");
+const deviceWarningBanner = document.getElementById("deviceWarningBanner");
+const abuseTypesList = document.getElementById("abuseTypesList");
+const legalReviewBadge = document.getElementById("legalReviewBadge");
+const legalInfoBox = document.getElementById("legalInfoBox");
+const serviceDirectoryList = document.getElementById("serviceDirectoryList");
+
+const recordingDisclaimer = document.getElementById("recordingDisclaimer");
+const startRecBtn = document.getElementById("startRecBtn");
+const stopRecBtn = document.getElementById("stopRecBtn");
+const addPrivateNoteRecBtn = document.getElementById("addPrivateNoteRecBtn");
+const recordingStatusText = document.getElementById("recordingStatusText");
+const recordingsList = document.getElementById("recordingsList");
+
+const pinInput = document.getElementById("pinInput");
+const savePinBtn = document.getElementById("savePinBtn");
+const lockNowBtn = document.getElementById("lockNowBtn");
+const removePinBtn = document.getElementById("removePinBtn");
+const pinStatusText = document.getElementById("pinStatusText");
+const toggleNeutralNotifBtn = document.getElementById("toggleNeutralNotifBtn");
+const neutralNotifPreview = document.getElementById("neutralNotifPreview");
+const clearHistoryBtn = document.getElementById("clearHistoryBtn");
+const clearHistoryStatus = document.getElementById("clearHistoryStatus");
+
+const lessonsTitle = document.getElementById("lessonsTitle");
+const lessonsDisclaimer = document.getElementById("lessonsDisclaimer");
+const lessonsList = document.getElementById("lessonsList");
 
 // Woman DOM
 const womanLatInput = document.getElementById("womanLat");
@@ -68,10 +121,23 @@ const acceptedStatusBadge = document.getElementById("acceptedStatusBadge");
 const acceptedLocationDetails = document.getElementById("acceptedLocationDetails");
 
 // State
-let activeTab = initialRoleParam === "sim" ? "sim" : initialRoleParam.startsWith("helper") ? "helper" : "woman";
+let activeTab =
+  initialRoleParam === "sim"
+    ? "sim"
+    : initialRoleParam === "support"
+      ? "support"
+      : initialRoleParam === "lessons"
+        ? "lessons"
+        : initialRoleParam.startsWith("helper")
+          ? "helper"
+          : "woman";
 let currentUser = null;
 let unsubOffers = null;
 let unsubAcceptedReq = null;
+const discretion = createDiscretionController();
+let mediaRecorder = null;
+let recordingChunks = [];
+let recordingStartedAt = 0;
 
 function formatSec(ms) {
   if (!ms || ms <= 0) return "—";
@@ -93,6 +159,17 @@ function updateRoleTabs() {
     btn.setAttribute("aria-pressed", String(tab === activeTab));
   }
 
+  lockAppNavBtn.classList.toggle("hidden", !discretion.hasPin());
+
+  if (discretion.isLocked()) {
+    simView.classList.add("hidden");
+    appView.classList.add("hidden");
+    appLockView.classList.remove("hidden");
+    return;
+  }
+
+  appLockView.classList.add("hidden");
+
   if (activeTab === "sim") {
     simView.classList.remove("hidden");
     appView.classList.add("hidden");
@@ -102,7 +179,12 @@ function updateRoleTabs() {
   simView.classList.add("hidden");
   appView.classList.remove("hidden");
 
-  if (!currentUser) {
+  const isFreeOfflineModule = activeTab === "support" || activeTab === "lessons";
+  authCard.classList.toggle("hidden", isFreeOfflineModule);
+  supportSection.classList.toggle("hidden", activeTab !== "support");
+  lessonsSection.classList.toggle("hidden", activeTab !== "lessons");
+
+  if (isFreeOfflineModule || !currentUser) {
     womanSection.classList.add("hidden");
     helperSection.classList.add("hidden");
     return;
@@ -134,6 +216,7 @@ function activateQuickExit() {
   topbar.classList.add("hidden");
   simView.classList.add("hidden");
   appView.classList.add("hidden");
+  appLockView.classList.add("hidden");
   disguiseView.classList.remove("hidden");
 }
 
@@ -523,3 +606,319 @@ if (autoLoginPreset && PRESETS[autoLoginPreset]) {
     authError.textContent = err.message;
   });
 }
+
+// ============================================================================
+// Domestic Violence Support, Discretion & Safety Lessons (Zero Network Calls)
+// ============================================================================
+
+function renderDvSupportContent() {
+  dvGuaranteeBanner.replaceChildren();
+  const gTitle = document.createElement("strong");
+  gTitle.textContent = DV_GUARANTEE_NOTICE.title;
+  const gText = document.createElement("p");
+  gText.style.margin = "4px 0 0";
+  gText.textContent = DV_GUARANTEE_NOTICE.summary;
+  dvGuaranteeBanner.append(gTitle, gText);
+
+  deviceWarningBanner.textContent = DEVICE_MONITORING_WARNING;
+
+  abuseTypesList.replaceChildren();
+  for (const abuse of ABUSE_TYPES) {
+    const item = document.createElement("article");
+    item.className = "info-item";
+    const h = document.createElement("h3");
+    h.textContent = abuse.title;
+    const p = document.createElement("p");
+    p.textContent = abuse.description;
+    item.append(h, p);
+    abuseTypesList.appendChild(item);
+  }
+
+  legalReviewBadge.textContent = ETHIOPIAN_LEGAL_INFO.reviewStatus;
+  legalInfoBox.replaceChildren();
+  const lTitle = document.createElement("strong");
+  lTitle.textContent = ETHIOPIAN_LEGAL_INFO.headline;
+  const lMarital = document.createElement("p");
+  lMarital.style.margin = "6px 0";
+  lMarital.textContent = ETHIOPIAN_LEGAL_INFO.maritalRapeNotice;
+  const lReferral = document.createElement("p");
+  lReferral.style.margin = "0";
+  lReferral.textContent = ETHIOPIAN_LEGAL_INFO.referralGuidance;
+  legalInfoBox.append(lTitle, lMarital, lReferral);
+
+  serviceDirectoryList.replaceChildren();
+  for (const entry of SERVICE_DIRECTORY) {
+    const expired = isDirectoryEntryExpired(entry);
+    const item = document.createElement("article");
+    item.className = "info-item";
+
+    const headerRow = document.createElement("div");
+    headerRow.className = "row";
+    headerRow.style.justifyContent = "space-between";
+
+    const h = document.createElement("h3");
+    h.textContent = entry.name;
+
+    const badge = document.createElement("span");
+    badge.className = "status-tag";
+    badge.textContent = expired ? "Expired — Re-verify" : entry.category;
+    headerRow.append(h, badge);
+
+    const contactLine = document.createElement("p");
+    contactLine.textContent = `Contact: ${entry.contact} • Hours: ${entry.hours}`;
+
+    const notesLine = document.createElement("p");
+    notesLine.className = "muted";
+    notesLine.textContent = entry.notes;
+
+    const meta = document.createElement("div");
+    meta.className = "meta-row";
+    const verifiedSpan = document.createElement("span");
+    verifiedSpan.textContent = `Last verified: ${entry.lastVerified}`;
+    const expirySpan = document.createElement("span");
+    expirySpan.textContent = `Expires: ${entry.expiresAt}`;
+    meta.append(verifiedSpan, expirySpan);
+
+    item.append(headerRow, contactLine, notesLine, meta);
+
+    if (entry.tel) {
+      const callAnchor = document.createElement("a");
+      callAnchor.href = entry.tel;
+      callAnchor.className = "btn btn-secondary";
+      callAnchor.style.marginTop = "8px";
+      callAnchor.textContent = `Call ${entry.tel.replace("tel:", "")}`;
+      item.appendChild(callAnchor);
+    }
+
+    serviceDirectoryList.appendChild(item);
+  }
+
+  recordingDisclaimer.textContent = PRIVATE_RECORDING_DISCLAIMER;
+}
+
+function renderSafetyLessons() {
+  lessonsTitle.textContent = SAFETY_LESSONS_GUARDRAILS.title;
+  lessonsDisclaimer.textContent = SAFETY_LESSONS_GUARDRAILS.disclaimer;
+
+  lessonsList.replaceChildren();
+  for (const lesson of SAFETY_LESSONS) {
+    const card = document.createElement("article");
+    card.className = "card";
+
+    const headerRow = document.createElement("div");
+    headerRow.className = "row";
+    headerRow.style.justifyContent = "space-between";
+    const h = document.createElement("h2");
+    h.style.margin = "0";
+    h.textContent = lesson.title;
+    const focus = document.createElement("span");
+    focus.className = "status-tag";
+    focus.textContent = lesson.focus;
+    headerRow.append(h, focus);
+
+    const ul = document.createElement("ul");
+    ul.style.margin = "10px 0 0";
+    ul.style.paddingLeft = "20px";
+    for (const point of lesson.points) {
+      const li = document.createElement("li");
+      li.style.marginBottom = "6px";
+      li.textContent = point;
+      ul.appendChild(li);
+    }
+
+    card.append(headerRow, ul);
+    lessonsList.appendChild(card);
+  }
+}
+
+function renderDiscretionState() {
+  const hasPin = discretion.hasPin();
+  lockNowBtn.classList.toggle("hidden", !hasPin);
+  removePinBtn.classList.toggle("hidden", !hasPin);
+  lockAppNavBtn.classList.toggle("hidden", !hasPin);
+  pinStatusText.textContent = hasPin
+    ? "Device App Lock PIN is set."
+    : "No App Lock PIN set.";
+
+  const neutralOn = discretion.getNeutralNotifications();
+  toggleNeutralNotifBtn.setAttribute("aria-pressed", String(neutralOn));
+  toggleNeutralNotifBtn.textContent = neutralOn ? "Neutral Mode: ON" : "Neutral Mode: OFF";
+  const preview = discretion.formatNotificationPreview("checkin");
+  neutralNotifPreview.textContent = `Preview: "${preview.title}" — "${preview.body}"`;
+
+  recordingsList.replaceChildren();
+  const items = discretion.listRecordings();
+  if (items.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "No private local recordings saved in this session.";
+    recordingsList.appendChild(empty);
+    return;
+  }
+
+  for (const rec of items) {
+    const row = document.createElement("div");
+    row.className = "info-item";
+
+    const title = document.createElement("strong");
+    title.textContent = `${rec.label} (${rec.mode === "audio" ? `${rec.durationSec}s audio` : "local note"})`;
+    const sub = document.createElement("p");
+    sub.className = "muted";
+    sub.textContent = `Saved locally at ${rec.createdAt} • Never shared automatically`;
+    row.append(title, sub);
+
+    const actions = document.createElement("div");
+    actions.className = "row";
+    actions.style.marginTop = "8px";
+
+    if (rec.blobUrl) {
+      const audio = document.createElement("audio");
+      audio.controls = true;
+      audio.src = rec.blobUrl;
+      audio.style.maxWidth = "100%";
+      row.appendChild(audio);
+
+      const dl = document.createElement("a");
+      dl.href = rec.blobUrl;
+      dl.download = `${rec.id}.webm`;
+      dl.className = "btn btn-secondary";
+      dl.textContent = "Save Copy";
+      actions.appendChild(dl);
+    }
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-danger";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", () => {
+      discretion.deleteRecording(rec.id);
+      renderDiscretionState();
+    });
+    actions.appendChild(delBtn);
+
+    row.appendChild(actions);
+    recordingsList.appendChild(row);
+  }
+}
+
+startRecBtn.addEventListener("click", async () => {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    recordingStatusText.textContent =
+      "Microphone MediaRecorder unavailable in this context (requires localhost/HTTPS). You can save a private local timestamped note instead.";
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recordingChunks = [];
+    mediaRecorder = new MediaRecorder(stream);
+    recordingStartedAt = Date.now();
+
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) recordingChunks.push(e.data);
+    };
+
+    mediaRecorder.onstop = () => {
+      for (const track of stream.getTracks()) track.stop();
+      const blob = new Blob(recordingChunks, { type: "audio/webm" });
+      const blobUrl = URL.createObjectURL(blob);
+      const durationSec = Math.max(1, Math.round((Date.now() - recordingStartedAt) / 1000));
+      discretion.addPrivateRecording({
+        label: "Private Manual Audio Recording",
+        blobUrl,
+        durationSec,
+        mode: "audio"
+      });
+      recordingStatusText.textContent =
+        "Manual recording saved locally on this device only. Never shared automatically.";
+      startRecBtn.classList.remove("hidden");
+      stopRecBtn.classList.add("hidden");
+      renderDiscretionState();
+    };
+
+    mediaRecorder.start();
+    startRecBtn.classList.add("hidden");
+    stopRecBtn.classList.remove("hidden");
+    recordingStatusText.textContent = "Recording locally... Tap Stop Recording when done.";
+  } catch (err) {
+    recordingStatusText.textContent = `Could not start recording (${err.message}).`;
+  }
+});
+
+stopRecBtn.addEventListener("click", () => {
+  if (mediaRecorder && mediaRecorder.state !== "inactive") {
+    mediaRecorder.stop();
+  }
+});
+
+addPrivateNoteRecBtn.addEventListener("click", () => {
+  discretion.addPrivateRecording({
+    label: "Private Local Incident Timestamp",
+    mode: "note"
+  });
+  recordingStatusText.textContent =
+    "Private local timestamp saved in memory only. Never uploaded or auto-shared.";
+  renderDiscretionState();
+});
+
+savePinBtn.addEventListener("click", () => {
+  try {
+    discretion.setPin(pinInput.value);
+    pinInput.value = "";
+    renderDiscretionState();
+    updateRoleTabs();
+  } catch (err) {
+    pinStatusText.textContent = err.message;
+  }
+});
+
+function lockAppNow() {
+  try {
+    discretion.lock();
+    unlockError.textContent = "";
+    unlockPinInput.value = "";
+    updateRoleTabs();
+  } catch (err) {
+    pinStatusText.textContent = err.message;
+  }
+}
+
+lockNowBtn.addEventListener("click", lockAppNow);
+lockAppNavBtn.addEventListener("click", lockAppNow);
+lockScreenQuickExitBtn.addEventListener("click", activateQuickExit);
+
+removePinBtn.addEventListener("click", () => {
+  discretion.removePin();
+  renderDiscretionState();
+  updateRoleTabs();
+});
+
+unlockForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (discretion.unlock(unlockPinInput.value)) {
+    unlockError.textContent = "";
+    unlockPinInput.value = "";
+    updateRoleTabs();
+  } else {
+    unlockError.textContent = "Incorrect PIN.";
+  }
+});
+
+toggleNeutralNotifBtn.addEventListener("click", () => {
+  const next = !discretion.getNeutralNotifications();
+  discretion.setNeutralNotifications(next);
+  renderDiscretionState();
+});
+
+clearHistoryBtn.addEventListener("click", () => {
+  const result = discretion.clearHistory();
+  voiceTranscriptLine.textContent = "";
+  recordingStatusText.textContent = "Local recordings & history cleared.";
+  clearHistoryStatus.textContent = `Cleared ${result.clearedKeys.length} stored keys and ${result.clearedRecordings} private recordings at ${result.clearedAt}.`;
+  renderDiscretionState();
+  updateRoleTabs();
+});
+
+renderDvSupportContent();
+renderSafetyLessons();
+renderDiscretionState();
+updateRoleTabs();

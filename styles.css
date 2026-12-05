@@ -359,3 +359,41 @@ body.embed-mode .container {
   color: #0f172a;
   border-radius: 16px;
 }
+
+.stack-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.info-item {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.info-item h3 {
+  margin: 0 0 6px;
+  font-size: 0.96rem;
+}
+
+.info-item p,
+.info-item ul {
+  margin: 4px 0;
+  color: #cbd5e1;
+  font-size: 0.88rem;
+}
+
+.info-item ul {
+  padding-left: 18px;
+}
+
+.meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
