@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#b91c1c" />
+    <title>Alehulish (አለሁልሽ) — Safety SOS</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar" id="topbar">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">SOS</span>
+        <div>
+          <h1>Alehulish <span lang="am">አለሁልሽ</span></h1>
+          <small id="connectionLabel">Local Wi-Fi Backend</small>
+        </div>
+      </div>
+
+      <nav class="nav-pills" aria-label="Role switcher" id="roleNav">
+        <button type="button" class="pill-btn" data-role-tab="woman" aria-pressed="true">Woman SOS</button>
+        <button type="button" class="pill-btn" data-role-tab="helper" aria-pressed="false">Helper</button>
+        <button type="button" class="pill-btn" data-role-tab="sim" aria-pressed="false">1-Screen Split Sim</button>
+        <button type="button" class="btn-exit" id="quickExitBtn" title="Quick Exit (Shift+Esc)">Quick Exit</button>
+      </nav>
+    </header>
+
+    <!-- Single-device split simulation view (3 independent live iframes) -->
+    <main id="simView" class="sim-grid hidden">
+      <section class="sim-pane">
+        <header>Woman Phone (woman@alehulish.test)</header>
+        <iframe title="Woman SOS Simulation" src="/?role=woman&embed=1&autologin=woman"></iframe>
+      </section>
+      <section class="sim-pane">
+        <header>Helper 1 Phone — Nearest (helper1@alehulish.test)</header>
+        <iframe title="Helper 1 Simulation" src="/?role=helper1&embed=1&autologin=helper1"></iframe>
+      </section>
+      <section class="sim-pane">
+        <header>Helper 2 Phone — Fallback (helper2@alehulish.test)</header>
+        <iframe title="Helper 2 Simulation" src="/?role=helper2&embed=1&autologin=helper2"></iframe>
+      </section>
+    </main>
+
+    <!-- Main single-role view (Woman or Helper) -->
+    <main id="appView" class="container">
+      <!-- Auth Card -->
+      <section class="card" id="authCard">
+        <div class="row" style="justify-content: space-between;">
+          <h2 style="margin: 0;">Account Sign-In</h2>
+          <span class="status-tag" id="authBadge">Signed out</span>
+        </div>
+
+        <form id="loginForm" style="margin-top: 10px;">
+          <div class="grid-2">
+            <div class="field">
+              <label for="emailInput">Email</label>
+              <input id="emailInput" type="email" value="woman@alehulish.test" required />
+            </div>
+            <div class="field">
+              <label for="passwordInput">Password</label>
+              <input id="passwordInput" type="password" value="Test1234!" required />
+            </div>
+          </div>
+          <div class="row">
+            <button type="submit" class="btn btn-primary" id="signInBtn">Sign In</button>
+            <button type="button" class="btn btn-secondary hidden" id="signOutBtn">Sign Out</button>
+            <button type="button" class="btn btn-secondary" data-preset="woman">Demo: Woman</button>
+            <button type="button" class="btn btn-secondary" data-preset="helper1">Demo: Helper 1</button>
+            <button type="button" class="btn btn-secondary" data-preset="helper2">Demo: Helper 2</button>
+          </div>
+        </form>
+        <p class="muted" id="authError" role="alert"></p>
+      </section>
+
+      <!-- WOMAN VIEW -->
+      <section id="womanSection" class="hidden">
+        <section class="card">
+          <h2>Emergency SOS</h2>
+          <p class="muted">
+            Nearest helper is offered for <strong>10s</strong> each. Exact location stays hidden until a helper accepts.
+            If no helper accepts within <strong>60s</strong>, you will be prompted to call directly.
+          </p>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="womanLat">Your Exact Latitude</label>
+              <input id="womanLat" type="number" step="0.0001" value="9.0312" />
+            </div>
+            <div class="field">
+              <label for="womanLng">Your Exact Longitude</label>
+              <input id="womanLng" type="number" step="0.0001" value="38.7415" />
+            </div>
+          </div>
+          <div class="row" style="margin-bottom: 10px;">
+            <button type="button" class="btn btn-secondary" id="useGpsWomanBtn">Use Device GPS</button>
+            <span class="muted" id="womanGpsStatus">Using demo coordinates (Addis Ababa)</span>
+          </div>
+
+          <div class="sos-actions">
+            <button type="button" class="btn sos-button" id="sosTriggerBtn">SEND SOS</button>
+            <a class="btn call-button" id="directCallLink" href="tel:991">Call 991</a>
+          </div>
+
+          <!-- Voice SOS Card -->
+          <div class="banner" id="voiceCard">
+            <div class="row" style="justify-content: space-between;">
+              <div>
+                <strong>Voice SOS (Opt-In: say "help me")</strong>
+                <div class="muted" id="voiceStatusText">Voice SOS is off. Starts a 5-second cancel countdown when triggered.</div>
+              </div>
+              <div class="row">
+                <button type="button" class="btn btn-secondary" id="toggleVoiceBtn" aria-pressed="false">
+                  Turn On Mic
+                </button>
+                <button type="button" class="btn btn-warning" id="simulateVoiceBtn">
+                  Simulate "help me"
+                </button>
+              </div>
+            </div>
+            <p class="muted" id="voiceTranscriptLine" style="margin: 6px 0 0;"></p>
+          </div>
+        </section>
+
+        <!-- Active SOS Status -->
+        <section class="card" id="womanStatusCard" aria-live="polite">
+          <div class="row" style="justify-content: space-between;">
+            <h2 style="margin: 0;">SOS Status</h2>
+            <span class="status-tag" id="sosPhaseBadge">idle</span>
+          </div>
+
+          <div class="timer-row">
+            <div class="timer-chip">
+              <span class="muted">Voice Cancel Countdown</span>
+              <strong id="voiceCountdownVal">—</strong>
+            </div>
+            <div class="timer-chip">
+              <span class="muted">Helper Offer Window (10s)</span>
+              <strong id="offerCountdownVal">—</strong>
+            </div>
+            <div class="timer-chip">
+              <span class="muted">Direct-Call Fallback (60s)</span>
+              <strong id="fallbackCountdownVal">—</strong>
+            </div>
+          </div>
+
+          <div id="sosMessageBanner" class="banner">
+            Ready. Press <strong>SEND SOS</strong> or turn on Voice SOS and say <strong>"help me"</strong>.
+          </div>
+
+          <div class="row" style="margin-top: 12px;">
+            <button type="button" class="btn btn-danger hidden" id="cancelSosBtn">Cancel SOS</button>
+            <button type="button" class="btn btn-secondary hidden" id="resetSosBtn">Start New SOS</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- HELPER VIEW -->
+      <section id="helperSection" class="hidden">
+        <section class="card">
+          <h2>Helper Availability</h2>
+          <div class="grid-2">
+            <div class="field">
+              <label for="helperStatusSelect">Status</label>
+              <select id="helperStatusSelect">
+                <option value="available">available</option>
+                <option value="busy">busy</option>
+                <option value="offline">offline</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="helperLat">Approx Latitude</label>
+              <input id="helperLat" type="number" step="0.01" value="9.03" />
+            </div>
+            <div class="field">
+              <label for="helperLng">Approx Longitude</label>
+              <input id="helperLng" type="number" step="0.01" value="38.74" />
+            </div>
+          </div>
+          <div class="row">
+            <button type="button" class="btn btn-primary" id="saveAvailabilityBtn">Save Availability</button>
+            <span class="muted" id="helperSaveStatus"></span>
+          </div>
+        </section>
+
+        <section class="card" aria-live="polite">
+          <div class="row" style="justify-content: space-between;">
+            <h2 style="margin: 0;">Incoming SOS Offers</h2>
+            <span class="status-tag" id="helperWatchBadge">Not watching</span>
+          </div>
+          <div id="offersContainer" style="margin-top: 10px;">
+            <p class="muted">Sign in as a helper to receive live offers.</p>
+          </div>
+        </section>
+
+        <section class="card hidden" id="acceptedRequestCard" aria-live="polite">
+          <div class="row" style="justify-content: space-between;">
+            <h2 style="margin: 0;">Accepted SOS — Exact Location</h2>
+            <span class="status-tag" id="acceptedStatusBadge">accepted</span>
+          </div>
+          <div id="acceptedLocationDetails" class="banner alert-success"></div>
+        </section>
+      </section>
+    </main>
+
+    <!-- Neutral Quick Exit Disguise Screen -->
+    <section id="disguiseView" class="disguise-screen hidden">
+      <h2 style="margin-top: 0;">Daily Note &amp; Unit Converter</h2>
+      <p>1 USD ≈ 125 ETB • 1 km = 1,000 m</p>
+      <textarea rows="5" style="width: 100%; padding: 8px;" placeholder="Shopping list or study notes..."></textarea>
+      <p style="font-size: 0.85rem; color: #475569; margin-top: 12px;">
+        Neutral screen active. <button type="button" id="returnFromExitBtn">Return to app</button>
+      </p>
+    </section>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
